@@ -1,0 +1,21 @@
+cd "C:\Users\iadhg\Downloads\ml-studio-v2 (1)"
+
+# Créer les dossiers nécessaires
+mkdir ml-backend\datasets_bruts 2>nul
+mkdir ml-backend\datasets_nettoyes 2>nul
+mkdir ml-backend\datasets_with_outliers 2>nul
+mkdir ml-backend\datasets_without_outliers 2>nul
+mkdir ml-backend\datasets_pretraites 2>nul
+mkdir ml-backend\datasets_pretraites\with_outliers 2>nul
+mkdir ml-backend\datasets_pretraites\without_outliers 2>nul
+mkdir ml-backend\model_configs 2>nul
+mkdir ml-backend\mlruns 2>nul
+
+# Créer les fichiers .gitkeep pour préserver la structure
+echo. 2> ml-backend\datasets_bruts\.gitkeep
+echo. 2> ml-backend\datasets_nettoyes\.gitkeep
+echo. 2> ml-backend\datasets_with_outliers\.gitkeep
+echo. 2> ml-backend\datasets_without_outliers\.gitkeep
+echo. 2> ml-backend\datasets_pretraites\with_outliers\.gitkeep
+echo. 2> ml-backend\datasets_pretraites\without_outliers\.gitkeep
+echo. 2> ml-backend\model_configs\.gitkeep
