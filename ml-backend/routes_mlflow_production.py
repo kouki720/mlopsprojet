@@ -4,6 +4,9 @@ from mlflow.tracking import MlflowClient
 import mlflow
 import pandas as pd
 
+# ============================================
+# CRÉER LE ROUTER
+# ============================================
 router = APIRouter()
 
 # Configuration
@@ -25,7 +28,7 @@ async def get_staging_models():
         for v in versions:
             if v.current_stage == "Staging":
                 run = client.get_run(v.run_id)
-                r2 = run.data.metrics.get("train_r2", 0)
+                r2 = run.data.metrics.get("r2", 0)
                 
                 staging_models.append({
                     "version": v.version,
@@ -56,7 +59,7 @@ async def get_production_model():
         for v in versions:
             if v.current_stage == "Production":
                 run = client.get_run(v.run_id)
-                r2 = run.data.metrics.get("train_r2", 0)
+                r2 = run.data.metrics.get("r2", 0)
                 
                 return {
                     "version": v.version,
@@ -82,10 +85,8 @@ async def promote_to_production(data: dict):
     try:
         client = MlflowClient()
         
-        # Récupérer toutes les versions
         all_versions = client.search_model_versions(f"name='{MODEL_NAME}'")
         
-        # Trouver la version cible
         target_version = None
         for v in all_versions:
             if str(v.version) == str(version):
@@ -98,9 +99,8 @@ async def promote_to_production(data: dict):
         if target_version.current_stage != "Staging":
             return {"error": f"La version {version} n'est pas en Staging (actuellement: {target_version.current_stage})"}
         
-        # Récupérer le R²
         run = client.get_run(target_version.run_id)
-        r2 = run.data.metrics.get("train_r2", 0)
+        r2 = run.data.metrics.get("r2", 0)
         
         if r2 < SEUIL_PRODUCTION:
             return {
@@ -109,7 +109,6 @@ async def promote_to_production(data: dict):
                 "seuil": SEUIL_PRODUCTION
             }
         
-        # Promouvoir en Production
         client.transition_model_version_stage(
             name=MODEL_NAME,
             version=int(version),
@@ -138,7 +137,6 @@ async def remove_from_production(data: dict):
     try:
         client = MlflowClient()
         
-        # Vérifier que la version existe
         all_versions = client.search_model_versions(f"name='{MODEL_NAME}'")
         target_version = None
         for v in all_versions:
@@ -152,7 +150,6 @@ async def remove_from_production(data: dict):
         if target_version.current_stage != "Production":
             return {"error": f"La version {version} n'est pas en Production (actuellement: {target_version.current_stage})"}
         
-        # Changer le stage de Production à None
         client.transition_model_version_stage(
             name=MODEL_NAME,
             version=int(version),
@@ -179,7 +176,6 @@ async def remove_from_staging(data: dict):
     try:
         client = MlflowClient()
         
-        # Vérifier que la version existe
         all_versions = client.search_model_versions(f"name='{MODEL_NAME}'")
         target_version = None
         for v in all_versions:
@@ -193,7 +189,6 @@ async def remove_from_staging(data: dict):
         if target_version.current_stage != "Staging":
             return {"error": f"La version {version} n'est pas en Staging (actuellement: {target_version.current_stage})"}
         
-        # Changer le stage de Staging à None
         client.transition_model_version_stage(
             name=MODEL_NAME,
             version=int(version),
@@ -221,7 +216,7 @@ async def register_best_model():
         
         runs = client.search_runs(
             experiment_ids=[experiment.experiment_id],
-            order_by=["metrics.train_r2 DESC"],
+            order_by=["metrics.r2 DESC"],
             max_results=20
         )
         
@@ -233,7 +228,7 @@ async def register_best_model():
         best_model_uri = None
         
         for run in runs:
-            r2 = run.data.metrics.get("train_r2", 0)
+            r2 = run.data.metrics.get("r2", 0)
             model_id = run.data.params.get("model_id", "model")
             
             for model_path in [model_id, "model"]:
@@ -252,7 +247,6 @@ async def register_best_model():
         if not best_run:
             return {"error": "Aucun run avec un modèle valide trouvé"}
         
-        # Vérifier si déjà enregistré
         existing_versions = client.search_model_versions(f"name='{MODEL_NAME}'")
         for v in existing_versions:
             if v.run_id == best_run.info.run_id:
@@ -264,7 +258,6 @@ async def register_best_model():
                     "r2": best_r2
                 }
         
-        # Enregistrer le modèle
         registered = mlflow.register_model(best_model_uri, MODEL_NAME)
         
         client.update_registered_model(
@@ -281,11 +274,10 @@ async def register_best_model():
         client.set_model_version_tag(
             name=MODEL_NAME,
             version=registered.version,
-            key="train_r2",
+            key="r2",
             value=str(best_r2)
         )
         
-        # Mettre en Staging
         client.transition_model_version_stage(
             name=MODEL_NAME,
             version=registered.version,

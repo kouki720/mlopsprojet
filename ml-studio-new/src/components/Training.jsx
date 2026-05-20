@@ -233,18 +233,6 @@ export default function Training({ selectedModels }) {
               <div style={statCard}>🎯 Target: {trainingResult.target_column}</div>
               <div style={statCard}>⏱️ Temps: {trainingResult.training_time.toFixed(2)}s</div>
             </div>
-            
-            <div style={section}>
-              <h4 style={sectionTitle}>📈 Métriques d'entraînement</h4>
-              <div style={statsGrid}>
-                <div style={statCard}>R²: {trainingResult.train_metrics?.r2?.toFixed(4)}</div>
-                <div style={statCard}>MSE: {trainingResult.train_metrics?.mse?.toFixed(4)}</div>
-                <div style={statCard}>RMSE: {trainingResult.train_metrics?.rmse?.toFixed(4)}</div>
-                <div style={statCard}>MAE: {trainingResult.train_metrics?.mae?.toFixed(4)}</div>
-                <div style={statCard}>Bias: {trainingResult.train_metrics?.bias?.toFixed(4)}</div>
-              </div>
-            </div>
-            
             {trainingResult.test_metrics && (
               <div style={section}>
                 <h4 style={sectionTitle}>🧪 Métriques de test</h4>
