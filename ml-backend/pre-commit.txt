@@ -1,0 +1,88 @@
+#!/bin/bash
+# .git/hooks/pre-commit
+# Validation automatique du modèle avant commit
+
+echo "=========================================="
+echo "🔍 Pre-commit Hook: Validation du modèle"
+echo "=========================================="
+
+# Aller dans le dossier backend
+cd ml-backend || exit 1
+
+# Activer l'environnement virtuel
+source venv/Scripts/activate 2>/dev/null || source venv/bin/activate 2>/dev/null
+
+# Vérifier le meilleur modèle
+python -c "
+import sys
+import requests
+
+API_URL = 'http://localhost:8000'
+MODEL_NAME = 'car_price_model'
+SEUIL_PRODUCTION = 0.85
+
+try:
+    # Récupérer le modèle en Production
+    resp = requests.get(f'{API_URL}/api/mlflow_production/production_model')
+    
+    if resp.status_code != 200:
+        print('⚠️ Impossible de contacter l'API MLflow')
+        print('   Le commit continue, mais la validation est ignorée')
+        sys.exit(0)
+    
+    data = resp.json()
+    version = data.get('version')
+    r2 = data.get('r2', 0)
+    
+    if version:
+        print(f'📊 Modèle en Production: v{version}')
+        print(f'📊 R² = {r2:.4f}')
+        
+        if r2 >= SEUIL_PRODUCTION:
+            print(f'✅ R² = {r2:.4f} ≥ {SEUIL_PRODUCTION}')
+            print('✅ COMMIT AUTORISÉ')
+            sys.exit(0)
+        else:
+            print(f'❌ R² trop faible: {r2:.4f} < {SEUIL_PRODUCTION}')
+            print('❌ COMMIT REFUSÉ !')
+            print('')
+            print('   Pour forcer le commit (non recommandé):')
+            print('   git commit --no-verify -m "votre message"')
+            sys.exit(1)
+    else:
+        print('⚠️ Aucun modèle en Production trouvé')
+        print('   Le commit continue, mais la validation est ignorée')
+        sys.exit(0)
+        
+except requests.exceptions.ConnectionError:
+    print('⚠️ Backend non accessible (http://localhost:8000)')
+    print('   Le commit continue, mais la validation est ignorée')
+    sys.exit(0)
+except Exception as e:
+    print(f'⚠️ Erreur: {e}')
+    print('   Le commit continue, mais la validation est ignorée')
+    sys.exit(0)
+"
+
+RESULT=$?
+
+cd ..
+
+if [ $RESULT -ne 0 ]; then
+    echo ""
+    echo "=========================================="
+    echo "❌ COMMIT REFUSÉ"
+    echo "=========================================="
+    echo "Le modèle en Production ne répond pas aux critères de qualité."
+    echo "Entraînez un meilleur modèle avant de committer."
+    echo ""
+    echo "Pour ignorer cette vérification (déconseillé):"
+    echo "  git commit --no-verify -m \"votre message\""
+    exit 1
+fi
+
+echo ""
+echo "=========================================="
+echo "✅ COMMIT AUTORISÉ"
+echo "=========================================="
+exit 0

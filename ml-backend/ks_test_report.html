@@ -1,0 +1,319 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Rapport KS-test - Détection de Data Drift</title>
+    <meta charset="UTF-8">
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #1e293b; color: #e2e8f0; }
+        h1, h2 { color: #3b82f6; }
+        .summary { background-color: #0f172a; padding: 20px; border-radius: 10px; margin-bottom: 20px; }
+        .metric { display: inline-block; margin-right: 40px; }
+        .metric-value { font-size: 28px; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #334155; }
+        th { background-color: #0f172a; }
+        .drift-true { color: #ef4444; font-weight: bold; }
+        .drift-false { color: #10b981; }
+        .info { background-color: #3b82f620; padding: 15px; border-radius: 8px; margin: 20px 0; }
+    </style>
+</head>
+<body>
+    <h1>📊 Rapport KS-test - Détection de Data Drift</h1>
+    <p>Généré le: 2026-05-20 03:00:40</p>
+    <p>Seuil de signification: α = 0.05 (p-value < 0.05 = drift détecté)</p>
+    
+    <div class="summary">
+        <h2>📊 Résumé</h2>
+        <div class="metric">
+            <div>🔬 Features analysées</div>
+            <div class="metric-value">24</div>
+        </div>
+        <div class="metric">
+            <div>⚠️ Features driftées</div>
+            <div class="metric-value">3</div>
+        </div>
+        <div class="metric">
+            <div>✅ Features stables</div>
+            <div class="metric-value">21</div>
+        </div>
+        <div class="metric">
+            <div>📈 Taux de drift</div>
+            <div class="metric-value">12.5%</div>
+        </div>
+    </div>
+    
+    <h2>⚠️ Features avec drift détecté (p-value < 0.05)</h2>
+    
+    <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="background-color: #0f172a;">
+                    <th style="padding: 12px; text-align: left;">Feature</th>
+                    <th style="padding: 12px; text-align: left;">KS Statistic</th>
+                    <th style="padding: 12px; text-align: left;">P-value</th>
+                    <th style="padding: 12px; text-align: left;">Drift</th>
+                    <th style="padding: 12px; text-align: left;">Moyenne (Ref → Prod)</th>
+                    <th style="padding: 12px; text-align: left;">Écart-type (Ref → Prod)</th>
+                </tr>
+            </thead>
+            <tbody>
+                
+        <tr>
+            <td><code>manufacturer_name</code></td>
+            <td>0.9413</td>
+            <td>0.000000</td>
+            <td class="drift-true">⚠️ DRIFT</td>
+            <td>8.2719 → 9.9250</td>
+            <td>0.3888 → 0.5528</td>
+        </tr>
+        
+        <tr>
+            <td><code>model_name</code></td>
+            <td>0.9269</td>
+            <td>0.000000</td>
+            <td class="drift-true">⚠️ DRIFT</td>
+            <td>8.2568 → 10.7344</td>
+            <td>0.6214 → 0.8586</td>
+        </tr>
+        
+        <tr>
+            <td><code>color</code></td>
+            <td>1.0000</td>
+            <td>0.000000</td>
+            <td class="drift-true">⚠️ DRIFT</td>
+            <td>8.2733 → 11.5809</td>
+            <td>0.3413 → 0.5646</td>
+        </tr>
+        
+            </tbody>
+        </table>
+    </div>
+    
+    
+    <h2>✅ Features stables (p-value ≥ 0.05)</h2>
+    
+    <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="background-color: #0f172a;">
+                    <th style="padding: 12px; text-align: left;">Feature</th>
+                    <th style="padding: 12px; text-align: left;">KS Statistic</th>
+                    <th style="padding: 12px; text-align: left;">P-value</th>
+                    <th style="padding: 12px; text-align: left;">Drift</th>
+                    <th style="padding: 12px; text-align: left;">Moyenne (Ref → Prod)</th>
+                    <th style="padding: 12px; text-align: left;">Écart-type (Ref → Prod)</th>
+                </tr>
+            </thead>
+            <tbody>
+                
+        <tr>
+            <td><code>odometer_value</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>255093.6720 → 255093.6720</td>
+            <td>134258.5721 → 134258.5721</td>
+        </tr>
+        
+        <tr>
+            <td><code>year_produced</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>2002.4336 → 2002.4336</td>
+            <td>7.8556 → 7.8556</td>
+        </tr>
+        
+        <tr>
+            <td><code>engine_capacity</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>2.0315 → 2.0315</td>
+            <td>0.6435 → 0.6435</td>
+        </tr>
+        
+        <tr>
+            <td><code>body_type</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>8.2730 → 8.2730</td>
+            <td>0.3714 → 0.3714</td>
+        </tr>
+        
+        <tr>
+            <td><code>duration_listed</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>79.2872 → 79.2872</td>
+            <td>108.1082 → 108.1082</td>
+        </tr>
+        
+        <tr>
+            <td><code>car_age</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>23.5664 → 23.5664</td>
+            <td>7.8556 → 7.8556</td>
+        </tr>
+        
+        <tr>
+            <td><code>km_per_year</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>10427.7729 → 10427.7729</td>
+            <td>4592.4460 → 4592.4460</td>
+        </tr>
+        
+        <tr>
+            <td><code>luxury_brand_flag</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>0.1363 → 0.1363</td>
+            <td>0.3431 → 0.3431</td>
+        </tr>
+        
+        <tr>
+            <td><code>log_price</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>8.2727 → 8.2727</td>
+            <td>0.9741 → 0.9741</td>
+        </tr>
+        
+        <tr>
+            <td><code>transmission_mechanical</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>0.6878 → 0.6878</td>
+            <td>0.4634 → 0.4634</td>
+        </tr>
+        
+        <tr>
+            <td><code>engine_fuel_electric</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>0.0002 → 0.0002</td>
+            <td>0.0130 → 0.0130</td>
+        </tr>
+        
+        <tr>
+            <td><code>engine_fuel_gas</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>0.0355 → 0.0355</td>
+            <td>0.1850 → 0.1850</td>
+        </tr>
+        
+        <tr>
+            <td><code>engine_fuel_gasoline</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>0.6263 → 0.6263</td>
+            <td>0.4838 → 0.4838</td>
+        </tr>
+        
+        <tr>
+            <td><code>engine_fuel_hybrid-diesel</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>0.0000 → 0.0000</td>
+            <td>0.0065 → 0.0065</td>
+        </tr>
+        
+        <tr>
+            <td><code>engine_fuel_hybrid-petrol</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>0.0062 → 0.0062</td>
+            <td>0.0783 → 0.0783</td>
+        </tr>
+        
+        <tr>
+            <td><code>engine_type_electric</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>0.0002 → 0.0002</td>
+            <td>0.0130 → 0.0130</td>
+        </tr>
+        
+        <tr>
+            <td><code>engine_type_gasoline</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>0.6679 → 0.6679</td>
+            <td>0.4710 → 0.4710</td>
+        </tr>
+        
+        <tr>
+            <td><code>state_new</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>0.0055 → 0.0055</td>
+            <td>0.0737 → 0.0737</td>
+        </tr>
+        
+        <tr>
+            <td><code>state_owned</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>0.9847 → 0.9847</td>
+            <td>0.1228 → 0.1228</td>
+        </tr>
+        
+        <tr>
+            <td><code>drivetrain_front</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>0.7373 → 0.7373</td>
+            <td>0.4401 → 0.4401</td>
+        </tr>
+        
+        <tr>
+            <td><code>drivetrain_rear</code></td>
+            <td>0.0000</td>
+            <td>1.000000</td>
+            <td class="drift-false">✅ OK</td>
+            <td>0.1436 → 0.1436</td>
+            <td>0.3507 → 0.3507</td>
+        </tr>
+        
+            </tbody>
+        </table>
+    </div>
+    
+    
+    <div class="info">
+        <strong>💡 Interprétation du test KS:</strong><br>
+        - <strong>p-value &lt; 0.05</strong> : Les distributions sont significativement différentes → DRIFT<br>
+        - <strong>p-value ≥ 0.05</strong> : Les distributions sont similaires → PAS DE DRIFT<br>
+        - <strong>KS statistic</strong> : Mesure la distance maximale entre les deux distributions (0 = identiques, 1 = très différentes)
+    </div>
+    
+    <div class="info">
+        <strong>🔧 Recommandations:</strong><br>
+        - Si &gt; 30% des features driftées → Ré-entraînement recommandé<br>
+        - Si &gt; 15% des features driftées → Surveillance renforcée<br>
+        - Analyser les features driftées pour comprendre la cause du changement
+    </div>
+</body>
+</html>
+    
