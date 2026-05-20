@@ -1,4 +1,9 @@
 ======================================================================
-RAPPORT D'ENTRAÎNEMENT - ANALYSE SUR DATASET COMPLET
+RAPPORT D'ENTRAÎNEMENT
 ======================================================================
+
+Date: 2026-05-20 00:14:51
+Modèle: xgboost
+Target: price_usd
+Dataset: test111_20260514_230219
 

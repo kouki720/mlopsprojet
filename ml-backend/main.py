@@ -6,6 +6,7 @@ from routes_cleaning import router as cleaning_router
 from routes_visualization import router as viz_router
 from routes_training import router as training_router
 from routes_mlflow import router as mlflow_router
+from routes_mlflow_production import router as mlflow_production_router
 
 app = FastAPI()
 
@@ -24,7 +25,8 @@ app.include_router(cleaning_router, prefix="/api")
 app.include_router(viz_router, prefix="/api")
 app.include_router(training_router, prefix="/api")
 app.include_router(mlflow_router, prefix="/api")
-
+app.include_router(mlflow_router, prefix="/api")
+app.include_router(mlflow_production_router, prefix="/api")
 @app.get("/")
 async def root():
     return {"message": "API ML Studio", "version": "1.0"}

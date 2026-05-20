@@ -1,4 +1,4 @@
-# ml-backend/routes_training.py (version corrigée - full data)
+# ml-backend/routes_training.py
 from fastapi import APIRouter, HTTPException
 import pandas as pd
 import numpy as np
@@ -20,14 +20,17 @@ import json
 import matplotlib.pyplot as plt
 import seaborn as sns
 from sklearn.metrics import confusion_matrix
+from sklearn.model_selection import cross_val_score
 
 router = APIRouter()
 
 # Dossiers
 PRETRAINED_DIR = "datasets_pretraites"
+IMAGES_DIR = "images"
 os.makedirs(PRETRAINED_DIR, exist_ok=True)
 os.makedirs(os.path.join(PRETRAINED_DIR, "with_outliers"), exist_ok=True)
 os.makedirs(os.path.join(PRETRAINED_DIR, "without_outliers"), exist_ok=True)
+os.makedirs(IMAGES_DIR, exist_ok=True)
 
 # Configuration MLflow
 MLFLOW_TRACKING_URI = "mlruns"
@@ -134,6 +137,19 @@ def get_system_metrics():
     }
 
 def calculate_metrics(y_true, y_pred):
+    """Calcule les métriques de régression"""
+    y_true = np.array(y_true)
+    y_pred = np.array(y_pred)
+    
+    if len(y_true) == 0 or len(y_pred) == 0:
+        return {
+            "r2": 0.0,
+            "mse": 0.0,
+            "rmse": 0.0,
+            "mae": 0.0,
+            "bias": 0.0
+        }
+    
     return {
         "r2": float(r2_score(y_true, y_pred)),
         "mse": float(mean_squared_error(y_true, y_pred)),
@@ -141,6 +157,13 @@ def calculate_metrics(y_true, y_pred):
         "mae": float(mean_absolute_error(y_true, y_pred)),
         "bias": float(np.mean(y_pred - y_true))
     }
+
+def get_dataset_short_name(dataset_id):
+    """Extrait un nom court du dataset pour les noms de fichiers"""
+    name = dataset_id.replace("_train", "").replace("_test", "").replace("_with_outliers", "").replace("_without_outliers", "")
+    if len(name) > 30:
+        name = name[:30]
+    return name
 
 @router.get("/training/datasets")
 async def get_training_datasets():
@@ -181,7 +204,7 @@ async def get_training_datasets():
 
 @router.post("/training/train")
 async def train_model(data: dict):
-    """Entraîne un modèle et génère des analyses sur le dataset COMPLET"""
+    """Entraîne un modèle et génère des analyses"""
     print("=" * 60)
     print("🚀 DÉBUT DE L'ENTRAÎNEMENT")
     print("=" * 60)
@@ -262,10 +285,8 @@ async def train_model(data: dict):
             X_full = X_full[top_features]
             print(f"⭐ Top features utilisées: {len(top_features)}")
     
-    # Préparer les données d'entraînement (pour le modèle)
-    # On garde la séparation train/test pour l'évaluation du modèle
+    # Préparer les données d'entraînement
     if df_test is not None:
-        # Recharger les données séparées pour l'entraînement
         df_train_sep = pd.read_csv(train_path)
         if other_target in df_train_sep.columns:
             df_train_sep = df_train_sep.drop(columns=[other_target])
@@ -282,7 +303,6 @@ async def train_model(data: dict):
             X_train_sep = X_train_sep[top_features]
             X_test_sep = X_test_sep[top_features]
     else:
-        # Split 80/20 si pas de test set
         from sklearn.model_selection import train_test_split
         X_train_sep, X_test_sep, y_train_sep, y_test_sep = train_test_split(
             X_full, y_full, test_size=0.2, random_state=42
@@ -309,7 +329,7 @@ async def train_model(data: dict):
     
     # Entraînement avec MLflow
     with mlflow.start_run(run_name=run_name, experiment_id=experiment_id):
-        print("📝 Logging des paramètres dans MLflow...")
+        # Log des paramètres
         for key, value in model_params.items():
             mlflow.log_param(key, value)
         
@@ -322,9 +342,11 @@ async def train_model(data: dict):
             if top_features:
                 mlflow.log_param("top_features", ",".join(top_features[:20]))
         
+        # Métriques système avant
         sys_before = get_system_metrics()
         mlflow.log_metrics({f"system_before_{k}": v for k, v in sys_before.items()})
         
+        # Entraînement
         print("🏋️ Entraînement du modèle...")
         start_time = time.time()
         model.fit(X_train_sep, y_train_sep)
@@ -332,36 +354,50 @@ async def train_model(data: dict):
         mlflow.log_metric("training_time", training_time)
         print(f"✅ Entraînement terminé en {training_time:.2f}s")
         
+        # Métriques système après
         sys_after = get_system_metrics()
         mlflow.log_metrics({f"system_after_{k}": v for k, v in sys_after.items()})
         
-        # Prédictions sur le TRAIN set
-        y_train_pred = model.predict(X_train_sep)
-        train_metrics = calculate_metrics(y_train_sep, y_train_pred)
-        mlflow.log_metrics({f"train_{k}": v for k, v in train_metrics.items()})
-        print(f"📊 Train R²: {train_metrics['r2']:.4f}")
-        
-        # Prédictions sur le TEST set
+        # ============================================
+        # MÉTRIQUES UNIQUEMENT SUR LE TEST SET
+        # ============================================
         if X_test_sep is not None:
             y_test_pred = model.predict(X_test_sep)
             test_metrics = calculate_metrics(y_test_sep, y_test_pred)
-            mlflow.log_metrics({f"test_{k}": v for k, v in test_metrics.items()})
-            print(f"📊 Test R²: {test_metrics['r2']:.4f}")
+            
+            # Log UNIQUEMENT les métriques du test set
+            mlflow.log_metrics({
+                "r2": test_metrics['r2'],
+                "mse": test_metrics['mse'],
+                "rmse": test_metrics['rmse'],
+                "mae": test_metrics['mae'],
+                "bias": test_metrics['bias']
+            })
+            print(f"\n📊 MÉTRIQUES SUR LE TEST SET:")
+            print(f"   R²: {test_metrics['r2']:.4f}")
+            print(f"   MSE: {test_metrics['mse']:.2f}")
+            print(f"   RMSE: {test_metrics['rmse']:.2f}")
+            print(f"   MAE: {test_metrics['mae']:.2f}")
+            print(f"   Bias: {test_metrics['bias']:.4f}")
         else:
+            # Pas de test set, utiliser la validation croisée
+            cv_scores = cross_val_score(model, X_train_sep, y_train_sep, cv=5, scoring='r2')
+            mlflow.log_metric("cv_r2_mean", cv_scores.mean())
+            mlflow.log_metric("cv_r2_std", cv_scores.std())
+            print(f"\n📊 VALIDATION CROISÉE (5 folds):")
+            print(f"   R² moyen: {cv_scores.mean():.4f}")
+            print(f"   R² std: {cv_scores.std():.4f}")
             test_metrics = None
-            y_test_pred = None
         
         # ============================================
-        # ANALYSES SUR LE DATASET COMPLET (FULL DATA)
+        # ANALYSES SUR LE DATASET COMPLET
         # ============================================
         print("\n📊 Génération des analyses sur le dataset COMPLET...")
         
-        # Prédictions sur TOUTES les données (full)
         y_full_pred = model.predict(X_full)
+        dataset_short_name = get_dataset_short_name(dataset_id)
         
-        # ============================================
-        # IMAGE 1: DISTRIBUTION DES RÉSIDUS (FULL DATA)
-        # ============================================
+        # Distribution des résidus
         print("   → Distribution des résidus...")
         try:
             fig1, ax1 = plt.subplots(figsize=(10, 6))
@@ -370,20 +406,20 @@ async def train_model(data: dict):
             ax1.axvline(x=0, color='red', linestyle='--', linewidth=2)
             ax1.set_xlabel('Résidus')
             ax1.set_ylabel('Fréquence')
-            ax1.set_title(f'Distribution des résidus - Dataset complet ({len(y_full)} échantillons)')
+            ax1.set_title(f'Distribution des résidus - {dataset_short_name}')
             ax1.set_facecolor('#1e293b')
             fig1.patch.set_facecolor('#0f172a')
             plt.tight_layout()
-            plt.savefig('residuals_distribution.png')
-            mlflow.log_artifact('residuals_distribution.png')
+            
+            filename = os.path.join(IMAGES_DIR, f"residuals_distribution_{dataset_short_name}_{model_id}.png")
+            plt.savefig(filename)
+            mlflow.log_artifact(filename)
             plt.close()
-            print("   ✅ residuals_distribution.png sauvegardé")
+            print(f"   ✅ {filename} sauvegardé")
         except Exception as e:
             print(f"   ❌ Erreur: {e}")
         
-        # ============================================
-        # IMAGE 2: PRÉDICTIONS VS RÉSIDUS (FULL DATA)
-        # ============================================
+        # Prédictions vs Résidus
         print("   → Prédictions vs Résidus...")
         try:
             fig2, ax2 = plt.subplots(figsize=(10, 6))
@@ -392,20 +428,20 @@ async def train_model(data: dict):
             ax2.axhline(y=0, color='red', linestyle='--', linewidth=2)
             ax2.set_xlabel('Prédictions')
             ax2.set_ylabel('Résidus')
-            ax2.set_title(f'Prédictions vs Résidus - Dataset complet ({len(y_full)} échantillons)')
+            ax2.set_title(f'Prédictions vs Résidus - {dataset_short_name}')
             ax2.set_facecolor('#1e293b')
             fig2.patch.set_facecolor('#0f172a')
             plt.tight_layout()
-            plt.savefig('predictions_vs_residuals.png')
-            mlflow.log_artifact('predictions_vs_residuals.png')
+            
+            filename = os.path.join(IMAGES_DIR, f"predictions_vs_residuals_{dataset_short_name}_{model_id}.png")
+            plt.savefig(filename)
+            mlflow.log_artifact(filename)
             plt.close()
-            print("   ✅ predictions_vs_residuals.png sauvegardé")
+            print(f"   ✅ {filename} sauvegardé")
         except Exception as e:
             print(f"   ❌ Erreur: {e}")
         
-        # ============================================
-        # IMAGE 3: PRÉDICTIONS VS VALEURS RÉELLES (FULL DATA)
-        # ============================================
+        # Prédictions vs Valeurs réelles
         print("   → Prédictions vs Valeurs réelles...")
         try:
             fig3, ax3 = plt.subplots(figsize=(10, 6))
@@ -413,29 +449,27 @@ async def train_model(data: dict):
             ax3.plot([y_full.min(), y_full.max()], [y_full.min(), y_full.max()], 'r--', linewidth=2, label='Prédiction parfaite')
             ax3.set_xlabel('Valeurs réelles')
             ax3.set_ylabel('Prédictions')
-            ax3.set_title(f'Prédictions vs Valeurs réelles - Dataset complet ({len(y_full)} échantillons)')
+            ax3.set_title(f'Prédictions vs Valeurs réelles - {dataset_short_name}')
             ax3.legend()
             ax3.set_facecolor('#1e293b')
             fig3.patch.set_facecolor('#0f172a')
             plt.tight_layout()
-            plt.savefig('predictions_vs_actual.png')
-            mlflow.log_artifact('predictions_vs_actual.png')
+            
+            filename = os.path.join(IMAGES_DIR, f"predictions_vs_actual_{dataset_short_name}_{model_id}.png")
+            plt.savefig(filename)
+            mlflow.log_artifact(filename)
             plt.close()
-            print("   ✅ predictions_vs_actual.png sauvegardé")
+            print(f"   ✅ {filename} sauvegardé")
         except Exception as e:
             print(f"   ❌ Erreur: {e}")
         
-        # ============================================
-        # IMAGE 4: MATRICE DE CONFUSION (FULL DATA - par quartiles)
-        # ============================================
+        # Matrice de confusion approximée
         print("   → Matrice de confusion approximée...")
         try:
-            # Créer des catégories pour la matrice de confusion (quartiles)
             n_bins = 5
             y_full_binned = pd.qcut(y_full, q=n_bins, labels=False, duplicates='drop')
             y_full_pred_binned = pd.qcut(y_full_pred, q=n_bins, labels=False, duplicates='drop')
             
-            # Ajuster les longueurs si nécessaire
             if len(y_full_binned) != len(y_full_pred_binned):
                 min_len = min(len(y_full_binned), len(y_full_pred_binned))
                 y_full_binned = y_full_binned[:min_len]
@@ -447,129 +481,61 @@ async def train_model(data: dict):
             sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', ax=ax4)
             ax4.set_xlabel('Prédictions (catégories de prix)')
             ax4.set_ylabel('Vérités terrain (catégories de prix)')
-            ax4.set_title(f'Matrice de confusion (par quartiles) - Dataset complet ({len(y_full)} échantillons)')
+            ax4.set_title(f'Matrice de confusion - {dataset_short_name}')
             ax4.set_facecolor('#1e293b')
             fig4.patch.set_facecolor('#0f172a')
             plt.tight_layout()
-            plt.savefig('confusion_matrix.png')
-            mlflow.log_artifact('confusion_matrix.png')
+            
+            filename = os.path.join(IMAGES_DIR, f"confusion_matrix_{dataset_short_name}_{model_id}.png")
+            plt.savefig(filename)
+            mlflow.log_artifact(filename)
             plt.close()
-            print("   ✅ confusion_matrix.png sauvegardé")
+            print(f"   ✅ {filename} sauvegardé")
         except Exception as e:
             print(f"   ❌ Erreur: {e}")
         
-        # ============================================
-        # RAPPORT COMPLET (FULL DATA)
-        # ============================================
+        # Rapport complet
         print("📄 Génération du rapport complet...")
         try:
-            with open('training_report.txt', 'w') as f:
+            report_filename = os.path.join(IMAGES_DIR, f"training_report_{dataset_short_name}_{model_id}.txt")
+            with open(report_filename, 'w') as f:
                 f.write("=" * 70 + "\n")
-                f.write("RAPPORT D'ENTRAÎNEMENT - ANALYSE SUR DATASET COMPLET\n")
+                f.write("RAPPORT D'ENTRAÎNEMENT\n")
                 f.write("=" * 70 + "\n\n")
                 
-                f.write("📅 DATE ET HEURE\n")
-                f.write("-" * 50 + "\n")
-                f.write(f"Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n")
-                
-                f.write("📊 INFORMATIONS SUR LE MODÈLE\n")
-                f.write("-" * 50 + "\n")
+                f.write(f"Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
                 f.write(f"Modèle: {model_id}\n")
-                f.write(f"Target column: {target_column}\n")
-                f.write(f"Dataset type: {dataset_type}\n")
-                f.write(f"Run name: {run_name}\n\n")
+                f.write(f"Target: {target_column}\n")
+                f.write(f"Dataset: {dataset_short_name}\n\n")
                 
-                f.write("📊 INFORMATIONS SUR LE DATASET COMPLET\n")
-                f.write("-" * 50 + "\n")
-                f.write(f"Nombre total d'échantillons: {len(y_full)}\n")
-                f.write(f"Nombre de features: {X_full.shape[1]}\n\n")
-                
-                f.write("⚙️ HYPERPARAMÈTRES UTILISÉS\n")
-                f.write("-" * 50 + "\n")
+                f.write("⚙️ HYPERPARAMÈTRES\n")
+                f.write("-" * 40 + "\n")
                 for key, value in model_params.items():
                     f.write(f"  {key}: {value}\n")
                 f.write("\n")
                 
-                if use_top_features and top_features:
-                    f.write("⭐ TOP FEATURES UTILISÉES\n")
-                    f.write("-" * 50 + "\n")
-                    for i, feat in enumerate(top_features[:20]):
-                        f.write(f"  {i+1}. {feat}\n")
-                    f.write("\n")
-                
-                f.write("📈 MÉTRIQUES D'ENTRAÎNEMENT\n")
-                f.write("-" * 50 + "\n")
-                f.write(f"  R² (train): {train_metrics['r2']:.4f}\n")
-                f.write(f"  MSE (train): {train_metrics['mse']:.4f}\n")
-                f.write(f"  RMSE (train): {train_metrics['rmse']:.4f}\n")
-                f.write(f"  MAE (train): {train_metrics['mae']:.4f}\n")
-                f.write(f"  Bias (train): {train_metrics['bias']:.4f}\n")
-                f.write(f"  Temps d'entraînement: {training_time:.2f}s\n\n")
-                
                 if test_metrics:
-                    f.write("📈 MÉTRIQUES DE TEST\n")
-                    f.write("-" * 50 + "\n")
-                    f.write(f"  R² (test): {test_metrics['r2']:.4f}\n")
-                    f.write(f"  MSE (test): {test_metrics['mse']:.4f}\n")
-                    f.write(f"  RMSE (test): {test_metrics['rmse']:.4f}\n")
-                    f.write(f"  MAE (test): {test_metrics['mae']:.4f}\n")
-                    f.write(f"  Bias (test): {test_metrics['bias']:.4f}\n\n")
+                    f.write("📈 MÉTRIQUES (TEST SET)\n")
+                    f.write("-" * 40 + "\n")
+                    f.write(f"  R²: {test_metrics['r2']:.4f}\n")
+                    f.write(f"  MSE: {test_metrics['mse']:.2f}\n")
+                    f.write(f"  RMSE: {test_metrics['rmse']:.2f}\n")
+                    f.write(f"  MAE: {test_metrics['mae']:.2f}\n")
+                    f.write(f"  Bias: {test_metrics['bias']:.4f}\n\n")
                 
-                # Métriques sur le dataset complet
-                metrics_full = calculate_metrics(y_full, y_full_pred)
-                f.write("📈 MÉTRIQUES SUR LE DATASET COMPLET\n")
-                f.write("-" * 50 + "\n")
-                f.write(f"  R² (complet): {metrics_full['r2']:.4f}\n")
-                f.write(f"  MSE (complet): {metrics_full['mse']:.4f}\n")
-                f.write(f"  RMSE (complet): {metrics_full['rmse']:.4f}\n")
-                f.write(f"  MAE (complet): {metrics_full['mae']:.4f}\n")
-                f.write(f"  Bias (complet): {metrics_full['bias']:.4f}\n\n")
-                
-                f.write("💻 MÉTRIQUES SYSTÈME\n")
-                f.write("-" * 50 + "\n")
-                f.write(f"  CPU avant: {sys_before['cpu_percent']}%\n")
-                f.write(f"  CPU après: {sys_after['cpu_percent']}%\n")
-                f.write(f"  Mémoire avant: {sys_before['memory_percent']}%\n")
-                f.write(f"  Mémoire après: {sys_after['memory_percent']}%\n\n")
-                
-                f.write("📁 ARTEFACTS GÉNÉRÉS (analyse sur dataset complet)\n")
-                f.write("-" * 50 + "\n")
-                f.write("  • residuals_distribution.png\n")
-                f.write("  • predictions_vs_residuals.png\n")
-                f.write("  • predictions_vs_actual.png\n")
-                f.write("  • confusion_matrix.png\n")
-                f.write("  • training_report.txt\n")
-                
-                f.write("\n" + "=" * 70 + "\n")
-                f.write("FIN DU RAPPORT\n")
-                f.write("=" * 70 + "\n")
+                f.write(f"⏱️ Temps d'entraînement: {training_time:.2f}s\n")
+                f.write(f"💻 CPU: {sys_after['cpu_percent']}%\n")
+                f.write(f"💾 RAM: {sys_after['memory_percent']}%\n")
             
-            mlflow.log_artifact('training_report.txt')
-            print("   ✅ training_report.txt sauvegardé")
+            mlflow.log_artifact(report_filename)
+            print(f"   ✅ {report_filename} sauvegardé")
         except Exception as e:
             print(f"   ❌ Erreur: {e}")
         
         # Sauvegarde du modèle
         print("💾 Sauvegarde du modèle MLflow...")
         mlflow.sklearn.log_model(model, model_id)
-        print("✅ Modèle sauvegardé")
-        
-        # Vérification des artefacts
-        print("\n📁 Vérification des artefacts générés:")
-        artefacts = [
-            'residuals_distribution.png',
-            'predictions_vs_residuals.png', 
-            'predictions_vs_actual.png',
-            'confusion_matrix.png',
-            'training_report.txt'
-        ]
-        
-        for f in artefacts:
-            if os.path.exists(f):
-                size = os.path.getsize(f)
-                print(f"   ✅ {f} ({size} bytes)")
-            else:
-                print(f"   ❌ {f} non trouvé")
+        print(f"✅ Modèle sauvegardé sous le nom '{model_id}'")
     
     print("=" * 60)
     print("✅ ENTRAÎNEMENT TERMINÉ AVEC SUCCÈS")
@@ -579,19 +545,16 @@ async def train_model(data: dict):
         "run_name": run_name,
         "model_id": model_id,
         "target_column": target_column,
-        "train_metrics": train_metrics,
         "test_metrics": test_metrics,
-        "full_metrics": calculate_metrics(y_full, y_full_pred),
         "training_time": training_time,
         "X_train_shape": X_train_sep.shape,
         "X_test_shape": X_test_sep.shape if X_test_sep is not None else None,
-        "X_full_shape": X_full.shape,
-        "system_metrics": {"before": sys_before, "after": sys_after}
+        "X_full_shape": X_full.shape
     }
 
 @router.post("/training/tune")
 async def tune_model(data: dict):
-    """Auto-tuning - UTILISE UNIQUEMENT LA COLONNE CIBLE CHOISIE"""
+    """Auto-tuning avec Optuna, GridSearch ou RandomSearch"""
     dataset_id = data.get("dataset_id")
     dataset_type = data.get("dataset_type")
     model_id = data.get("model_id")
@@ -784,12 +747,12 @@ async def get_best_results():
             for run in runs:
                 model_id = run.data.params.get("model_id")
                 if model_id and model_id in best_results:
-                    train_r2 = run.data.metrics.get("train_r2")
-                    if train_r2 is not None:
+                    r2 = run.data.metrics.get("r2")
+                    if r2 is not None:
                         current_best = best_results[model_id]["r2"]
-                        if current_best is None or train_r2 > current_best:
+                        if current_best is None or r2 > current_best:
                             best_results[model_id] = {
-                                "r2": train_r2,
+                                "r2": r2,
                                 "run_name": run.info.run_name,
                                 "timestamp": run.info.start_time
                             }
